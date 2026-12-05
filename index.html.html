@@ -1,0 +1,926 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SwiftReceipt Pro - Digital Receipt, Invoice & Voucher Generator</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        brand: {
+                            blue: '#1d4ed8',
+                            emerald: '#047857',
+                            dark: '#0f172a'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- FontAwesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- jsPDF & html2canvas -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        @media print {
+            .no-print { display: none !important; }
+            html, body { background: white !important; padding: 0 !important; margin: 0 !important; height: auto !important; }
+            #app-root { display: none !important; }
+            #direct-print-sheet {
+                display: block !important;
+                position: static !important;
+                width: 100% !important;
+                margin: 0 auto !important;
+                padding: 0 !important;
+                background: #ffffff !important;
+                color: #000000 !important;
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+            }
+            @page { size: A4 portrait; margin: 10mm; }
+        }
+        #direct-print-sheet { display: none; }
+    </style>
+</head>
+<body class="h-full bg-slate-900 text-slate-100 flex flex-col">
+
+    <!-- TOP HEADER -->
+    <header class="bg-slate-950 border-b border-slate-800 px-6 py-4 flex flex-wrap justify-between items-center gap-4 no-print">
+        <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-blue-600 to-emerald-500 flex items-center justify-center shadow-lg shadow-blue-500/20 text-white font-bold text-xl">
+                <i class="fa-solid fa-receipt"></i>
+            </div>
+            <div>
+                <h1 class="text-xl font-bold tracking-tight text-white flex items-center gap-2">
+                    SwiftReceipt Pro
+                </h1>
+                <p class="text-xs text-slate-400">Instant Sales Receipt, Invoice & Payment Voucher Generator</p>
+            </div>
+        </div>
+        <div class="flex items-center gap-2 flex-wrap">
+            <button onclick="loadSampleData()" class="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium rounded-lg transition border border-slate-700 flex items-center gap-1.5">
+                <i class="fa-solid fa-wand-magic-sparkles text-amber-400"></i> Load Sample
+            </button>
+            <button onclick="clearForm()" class="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium rounded-lg transition border border-slate-700 flex items-center gap-1.5">
+                <i class="fa-solid fa-rotate-right"></i> Reset
+            </button>
+            <button onclick="saveToHistory()" class="px-3 py-2 bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 text-xs font-medium rounded-lg transition border border-emerald-500/30 flex items-center gap-1.5">
+                <i class="fa-solid fa-bookmark"></i> Save Record
+            </button>
+        </div>
+    </header>
+
+    <!-- MAIN APP WRAPPER -->
+    <main class="flex-1 flex flex-col lg:flex-row overflow-hidden no-print" id="app-root">
+        
+        <!-- LEFT PANEL: CONTROLS & EDITOR -->
+        <section class="w-full lg:w-5/12 xl:w-4/12 bg-slate-900 border-r border-slate-800 overflow-y-auto p-5 space-y-6">
+            
+            <!-- 1. DOCUMENT SETTINGS & CURRENCY -->
+            <div class="bg-slate-800/50 p-4 rounded-xl border border-slate-700/60 space-y-4">
+                <h2 class="text-sm font-semibold text-slate-200 flex items-center gap-2">
+                    <i class="fa-solid fa-file-lines text-blue-400"></i> Document Settings
+                </h2>
+                <div class="grid grid-cols-3 gap-2">
+                    <button type="button" onclick="setDocType('receipt')" id="btn-type-receipt" class="p-2.5 text-xs font-medium rounded-lg border text-center transition bg-blue-600 text-white border-blue-500 shadow-sm">
+                        Sales Receipt
+                    </button>
+                    <button type="button" onclick="setDocType('invoice')" id="btn-type-invoice" class="p-2.5 text-xs font-medium rounded-lg border text-center transition bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700">
+                        Invoice
+                    </button>
+                    <button type="button" onclick="setDocType('voucher')" id="btn-type-voucher" class="p-2.5 text-xs font-medium rounded-lg border text-center transition bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700">
+                        Official Receipt
+                    </button>
+                </div>
+                
+                <div class="grid grid-cols-3 gap-2.5 pt-2 border-t border-slate-700/50">
+                    <div>
+                        <label class="block text-xs text-slate-400 mb-1">Currency</label>
+                        <select id="currency-select" onchange="updatePreview(); renderItemsUI();" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-slate-200 focus:outline-none focus:border-blue-500">
+                            <option value="USD" selected>USD ($)</option>
+                            <option value="EUR">EUR (€)</option>
+                            <option value="GBP">GBP (£)</option>
+                            <option value="AUD">AUD (A$)</option>
+                            <option value="CAD">CAD (C$)</option>
+                            <option value="SGD">SGD (S$)</option>
+                            <option value="MYR">MYR (RM)</option>
+                            <option value="JPY">JPY (¥)</option>
+                            <option value="INR">INR (₹)</option>
+                            <option value="IDR">IDR (Rp)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs text-slate-400 mb-1">Paper Format</label>
+                        <select id="paper-size" onchange="updatePreview()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-slate-200 focus:outline-none focus:border-blue-500">
+                            <option value="a4">A4 / Letter</option>
+                            <option value="thermal">Thermal (80mm)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs text-slate-400 mb-1">Accent Color</label>
+                        <select id="theme-color" onchange="updatePreview()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-slate-200 focus:outline-none focus:border-blue-500">
+                            <option value="blue">Royal Blue</option>
+                            <option value="emerald">Emerald</option>
+                            <option value="dark">Slate Dark</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 2. BUSINESS IDENTITY -->
+            <div class="bg-slate-800/50 p-4 rounded-xl border border-slate-700/60 space-y-3">
+                <h2 class="text-sm font-semibold text-slate-200 flex items-center gap-2">
+                    <i class="fa-solid fa-building text-emerald-400"></i> Business / Sender Details
+                </h2>
+                <div>
+                    <label class="block text-xs text-slate-400 mb-1">Business / Company Name</label>
+                    <input type="text" id="shop-name" value="Apex Digital Studio LLC" oninput="updatePreview()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-blue-500">
+                </div>
+                <div>
+                    <label class="block text-xs text-slate-400 mb-1">Business Address</label>
+                    <textarea id="shop-address" rows="2" oninput="updatePreview()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-blue-500">742 Evergreen Terrace, Suite 200, Austin, TX 78701, USA</textarea>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs text-slate-400 mb-1">Phone / Email</label>
+                        <input type="text" id="shop-phone" value="+1 (512) 555-0198" oninput="updatePreview()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-blue-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs text-slate-400 mb-1">Brand Logo (Optional)</label>
+                        <input type="file" id="shop-logo-file" accept="image/*" onchange="handleLogoUpload(event)" class="w-full text-xs text-slate-400 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-slate-700 file:text-slate-200 hover:file:bg-slate-600 cursor-pointer">
+                    </div>
+                </div>
+            </div>
+
+            <!-- 3. TRANSACTION & CLIENT DETAILS -->
+            <div class="bg-slate-800/50 p-4 rounded-xl border border-slate-700/60 space-y-3">
+                <h2 class="text-sm font-semibold text-slate-200 flex items-center gap-2">
+                    <i class="fa-solid fa-user-tag text-purple-400"></i> Transaction & Client Details
+                </h2>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs text-slate-400 mb-1" id="label-no-doc">Receipt No.</label>
+                        <input type="text" id="doc-number" value="INV-2026-001" oninput="updatePreview()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-blue-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs text-slate-400 mb-1">Issue Date</label>
+                        <input type="date" id="doc-date" onchange="updatePreview()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-blue-500">
+                    </div>
+                </div>
+                
+                <div id="invoice-due-group" style="display: none;">
+                    <label class="block text-xs text-slate-400 mb-1">Due Date (Invoice)</label>
+                    <input type="date" id="doc-due-date" onchange="updatePreview()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-blue-500">
+                </div>
+
+                <div class="space-y-2 pt-2 border-t border-slate-700/50">
+                    <div id="customer-label-text" class="text-xs font-medium text-slate-300">Bill To / Customer:</div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <input type="text" id="customer-name" placeholder="Client / Company Name" value="Sarah Jenkins" oninput="updatePreview()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-blue-500">
+                        <input type="text" id="customer-phone" placeholder="Phone / WhatsApp" value="+1 (415) 555-0143" oninput="updatePreview()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-blue-500">
+                    </div>
+                    <input type="text" id="customer-address" placeholder="Client Address (Optional)" value="450 Market St, San Francisco, CA 94105" oninput="updatePreview()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-blue-500">
+                </div>
+            </div>
+
+            <!-- 4. LINE ITEMS -->
+            <div class="bg-slate-800/50 p-4 rounded-xl border border-slate-700/60 space-y-3">
+                <div class="flex justify-between items-center">
+                    <h2 class="text-sm font-semibold text-slate-200 flex items-center gap-2">
+                        <i class="fa-solid fa-cart-shopping text-amber-400"></i> Line Items / Services
+                    </h2>
+                    <button type="button" onclick="addItemRow()" class="px-2.5 py-1 bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold rounded-lg transition flex items-center gap-1 shadow">
+                        <i class="fa-solid fa-plus text-[10px]"></i> Add Item
+                    </button>
+                </div>
+                
+                <div id="items-container" class="space-y-3"></div>
+
+                <div class="grid grid-cols-2 gap-3 pt-3 border-t border-slate-700/50">
+                    <div>
+                        <label class="block text-xs text-slate-400 mb-1">Discount (Flat Amount)</label>
+                        <input type="number" id="discount-amount" value="0" step="any" oninput="updatePreview()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-blue-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs text-slate-400 mb-1">Tax / VAT (%)</label>
+                        <input type="number" id="tax-percent" value="0" step="any" oninput="updatePreview()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-blue-500">
+                    </div>
+                </div>
+            </div>
+
+            <!-- 5. NOTES, STAMP & SIGNATURE -->
+            <div class="bg-slate-800/50 p-4 rounded-xl border border-slate-700/60 space-y-3">
+                <h2 class="text-sm font-semibold text-slate-200 flex items-center gap-2">
+                    <i class="fa-solid fa-stamp text-rose-400"></i> Notes, Stamp & Signature
+                </h2>
+                <div>
+                    <label class="block text-xs text-slate-400 mb-1">Payment Instructions / Notes</label>
+                    <textarea id="doc-notes" rows="2" oninput="updatePreview()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-blue-500">PayPal: billing@apexstudio.com | Wire: Chase Bank Routing #021000021. Thank you for your business!</textarea>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs text-slate-400 mb-1">Payment Status Stamp</label>
+                        <select id="doc-status" onchange="updatePreview()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-blue-500">
+                            <option value="PAID">PAID (Green)</option>
+                            <option value="UNPAID">UNPAID (Red)</option>
+                            <option value="NONE">No Stamp</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs text-slate-400 mb-1">Authorized Signatory</label>
+                        <input type="text" id="signer-name" value="Alex Morgan, Billing Dept." oninput="updatePreview()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-blue-500">
+                    </div>
+                </div>
+
+                <!-- Signature Pad Option -->
+                <div class="pt-2 border-t border-slate-700/50 space-y-2">
+                    <div class="flex justify-between items-center">
+                        <label class="text-xs text-slate-300 font-medium">Digital Signature</label>
+                        <button type="button" onclick="clearSignature()" class="text-[10px] text-rose-400 hover:text-rose-300">Clear Signature</button>
+                    </div>
+                    <div class="border border-slate-700 rounded-lg bg-white overflow-hidden relative">
+                        <canvas id="sig-canvas" height="70" class="w-full cursor-crosshair touch-none"></canvas>
+                    </div>
+                </div>
+            </div>
+
+        </section>
+
+        <!-- RIGHT PANEL: LIVE PREVIEW & EXPORT ACTIONS -->
+        <section class="flex-1 bg-slate-950 flex flex-col overflow-hidden relative">
+            
+            <!-- Top Action Toolbar -->
+            <div class="bg-slate-900 border-b border-slate-800 px-6 py-3 flex flex-wrap justify-between items-center gap-3">
+                <div class="text-xs text-slate-400 flex items-center gap-2">
+                    <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span> Live Document Preview
+                </div>
+                <div class="flex items-center gap-2 flex-wrap">
+                    <button onclick="openPrintModal()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold rounded-lg transition shadow-lg shadow-emerald-600/20 flex items-center gap-2">
+                        <i class="fa-solid fa-print"></i> Print
+                    </button>
+                    <button onclick="downloadPDF()" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold rounded-lg transition shadow-lg shadow-blue-600/20 flex items-center gap-2">
+                        <i class="fa-solid fa-file-pdf"></i> Download PDF
+                    </button>
+                    <button onclick="downloadPNG()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-lg transition border border-slate-700 flex items-center gap-1.5">
+                        <i class="fa-solid fa-image"></i> Export PNG
+                    </button>
+                    <button onclick="sendWhatsApp()" class="px-4 py-2 bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold rounded-lg transition flex items-center gap-1.5">
+                        <i class="fa-brands fa-whatsapp"></i> WhatsApp
+                    </button>
+                </div>
+            </div>
+
+            <!-- Preview Container Canvas / Paper -->
+            <div class="flex-1 overflow-auto p-6 flex items-start justify-center bg-slate-950/80">
+                <div id="preview-scroll-container" class="transition-all duration-300 flex justify-center">
+                    
+                    <!-- THE LIVE PREVIEW PAPER SHEET -->
+                    <div id="document-paper" class="bg-white text-slate-900 shadow-2xl relative transition-all duration-200 box-border">
+                        <!-- Injected live via updatePreview() -->
+                    </div>
+
+                </div>
+            </div>
+
+        </section>
+
+    </main>
+
+    <!-- DIRECT PRINT SHEET FOR BROWSER PRINT ENGINE (@media print) -->
+    <div id="direct-print-sheet"></div>
+
+    <!-- INTERACTIVE PRINT PREVIEW MODAL -->
+    <div id="print-preview-modal" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+        <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-3xl overflow-hidden shadow-2xl flex flex-col max-h-[92vh]">
+            <div class="bg-slate-950 px-6 py-4 border-b border-slate-800 flex justify-between items-center">
+                <h3 class="text-sm font-bold text-white flex items-center gap-2">
+                    <i class="fa-solid fa-print text-emerald-400"></i> Print Preview
+                </h3>
+                <button onclick="closePrintModal()" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+            <div class="p-6 overflow-y-auto flex-1 bg-slate-950/50 flex justify-center">
+                <div id="modal-paper-preview" class="bg-white text-slate-900 shadow-lg origin-top transform scale-90">
+                    <!-- Rendered preview for modal -->
+                </div>
+            </div>
+            <div class="bg-slate-950 px-6 py-4 border-t border-slate-800 flex flex-wrap justify-between items-center gap-3">
+                <span class="text-xs text-slate-400">Ensure your printer paper size is set to A4 or US Letter.</span>
+                <div class="flex items-center gap-2">
+                    <button onclick="openPrintNewTab()" class="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium rounded-lg transition border border-slate-700 flex items-center gap-1.5">
+                        <i class="fa-solid fa-external-link"></i> Open Print Tab
+                    </button>
+                    <button onclick="downloadPDF()" class="px-3 py-2 bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold rounded-lg transition flex items-center gap-1.5">
+                        <i class="fa-solid fa-file-pdf"></i> Download PDF
+                    </button>
+                    <button onclick="triggerSystemPrint()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold rounded-lg transition shadow flex items-center gap-1.5">
+                        <i class="fa-solid fa-print"></i> Print Now
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- APP SCRIPT -->
+    <script>
+        let currentDocType = 'receipt';
+        let shopLogoDataUrl = '';
+        let signatureDataUrl = '';
+        let itemRows = [
+            { name: 'UI/UX Landing Page Design Package', qty: 1, price: 450.00 },
+            { name: 'Custom Brand Identity & Vector Logo', qty: 1, price: 250.00 },
+            { name: 'Monthly Cloud Hosting & Maintenance', qty: 3, price: 35.00 }
+        ];
+
+        const currencyConfigs = {
+            USD: { locale: 'en-US', currency: 'USD', name: 'US Dollars', cents: 'Cents', decimals: 2 },
+            EUR: { locale: 'de-DE', currency: 'EUR', name: 'Euros', cents: 'Cents', decimals: 2 },
+            GBP: { locale: 'en-GB', currency: 'GBP', name: 'Pounds Sterling', cents: 'Pence', decimals: 2 },
+            AUD: { locale: 'en-AU', currency: 'AUD', name: 'Australian Dollars', cents: 'Cents', decimals: 2 },
+            CAD: { locale: 'en-CA', currency: 'CAD', name: 'Canadian Dollars', cents: 'Cents', decimals: 2 },
+            SGD: { locale: 'en-SG', currency: 'SGD', name: 'Singapore Dollars', cents: 'Cents', decimals: 2 },
+            MYR: { locale: 'ms-MY', currency: 'MYR', name: 'Malaysian Ringgit', cents: 'Sen', decimals: 2 },
+            JPY: { locale: 'ja-JP', currency: 'JPY', name: 'Japanese Yen', cents: '', decimals: 0 },
+            INR: { locale: 'en-IN', currency: 'INR', name: 'Indian Rupees', cents: 'Paise', decimals: 2 },
+            IDR: { locale: 'id-ID', currency: 'IDR', name: 'Indonesian Rupiah', cents: '', decimals: 0 }
+        };
+
+        window.addEventListener('DOMContentLoaded', () => {
+            const todayStr = new Date().toISOString().split('T')[0];
+            document.getElementById('doc-date').value = todayStr;
+            const dueDate = new Date();
+            dueDate.setDate(dueDate.getDate() + 14);
+            document.getElementById('doc-due-date').value = dueDate.toISOString().split('T')[0];
+
+            initSignaturePad();
+            renderItemsUI();
+            updatePreview();
+        });
+
+        function setDocType(type) {
+            currentDocType = type;
+            ['receipt', 'invoice', 'voucher'].forEach(t => {
+                const btn = document.getElementById(`btn-type-${t}`);
+                if (t === type) {
+                    btn.className = "p-2.5 text-xs font-medium rounded-lg border text-center transition bg-blue-600 text-white border-blue-500 shadow-sm";
+                } else {
+                    btn.className = "p-2.5 text-xs font-medium rounded-lg border text-center transition bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700";
+                }
+            });
+
+            const dueGroup = document.getElementById('invoice-due-group');
+            const noDocLabel = document.getElementById('label-no-doc');
+            const custLabelText = document.getElementById('customer-label-text');
+
+            if (type === 'invoice') {
+                dueGroup.style.display = 'block';
+                noDocLabel.innerText = 'Invoice No.';
+                custLabelText.innerText = 'Bill To:';
+            } else if (type === 'voucher') {
+                dueGroup.style.display = 'none';
+                noDocLabel.innerText = 'Receipt / Voucher No.';
+                custLabelText.innerText = 'Received With Thanks From:';
+            } else {
+                dueGroup.style.display = 'none';
+                noDocLabel.innerText = 'Receipt No.';
+                custLabelText.innerText = 'Bill To / Customer:';
+            }
+            updatePreview();
+        }
+
+        function loadSampleData() {
+            document.getElementById('currency-select').value = "USD";
+            document.getElementById('shop-name').value = "Apex Digital Studio LLC";
+            document.getElementById('shop-address').value = "742 Evergreen Terrace, Suite 200, Austin, TX 78701, USA";
+            document.getElementById('shop-phone').value = "+1 (512) 555-0198";
+            document.getElementById('doc-number').value = "INV-2026-089";
+            document.getElementById('customer-name').value = "Michael Carter (Northstar Ventures)";
+            document.getElementById('customer-phone').value = "+44 20 7946 0921";
+            document.getElementById('customer-address').value = "221B Baker Street, London NW1 6XE, United Kingdom";
+            itemRows = [
+                { name: 'Full-Stack Web Application Development', qty: 1, price: 1200.00 },
+                { name: 'SEO & Performance Optimization Audit', qty: 2, price: 175.00 },
+                { name: 'Dedicated Cloud Server Setup', qty: 1, price: 150.00 }
+            ];
+            renderItemsUI();
+            updatePreview();
+        }
+
+        function clearForm() {
+            document.getElementById('shop-name').value = "";
+            document.getElementById('shop-address').value = "";
+            document.getElementById('shop-phone').value = "";
+            document.getElementById('doc-number').value = "";
+            document.getElementById('customer-name').value = "";
+            document.getElementById('customer-phone').value = "";
+            document.getElementById('customer-address').value = "";
+            document.getElementById('discount-amount').value = 0;
+            document.getElementById('tax-percent').value = 0;
+            itemRows = [];
+            shopLogoDataUrl = '';
+            renderItemsUI();
+            updatePreview();
+        }
+
+        function handleLogoUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                shopLogoDataUrl = e.target.result;
+                updatePreview();
+            };
+            reader.readAsDataURL(file);
+        }
+
+        let isDrawing = false;
+        let sigCanvas, sigCtx;
+
+        function initSignaturePad() {
+            sigCanvas = document.getElementById('sig-canvas');
+            sigCtx = sigCanvas.getContext('2d');
+            sigCanvas.width = sigCanvas.offsetWidth;
+            sigCanvas.height = 70;
+            sigCtx.strokeStyle = '#0f172a';
+            sigCtx.lineWidth = 2;
+            sigCtx.lineCap = 'round';
+
+            sigCanvas.addEventListener('mousedown', startDraw);
+            sigCanvas.addEventListener('mousemove', draw);
+            sigCanvas.addEventListener('mouseup', stopDraw);
+            sigCanvas.addEventListener('mouseleave', stopDraw);
+
+            sigCanvas.addEventListener('touchstart', (e) => {
+                const touch = e.touches[0];
+                sigCanvas.dispatchEvent(new MouseEvent('mousedown', { clientX: touch.clientX, clientY: touch.clientY }));
+                e.preventDefault();
+            });
+            sigCanvas.addEventListener('touchmove', (e) => {
+                const touch = e.touches[0];
+                sigCanvas.dispatchEvent(new MouseEvent('mousemove', { clientX: touch.clientX, clientY: touch.clientY }));
+                e.preventDefault();
+            });
+            sigCanvas.addEventListener('touchend', (e) => {
+                sigCanvas.dispatchEvent(new MouseEvent('mouseup', {}));
+                e.preventDefault();
+            });
+        }
+
+        function getMousePos(canvas, evt) {
+            const rect = canvas.getBoundingClientRect();
+            return { x: evt.clientX - rect.left, y: evt.clientY - rect.top };
+        }
+
+        function startDraw(e) {
+            isDrawing = true;
+            const pos = getMousePos(sigCanvas, e);
+            sigCtx.beginPath();
+            sigCtx.moveTo(pos.x, pos.y);
+        }
+
+        function draw(e) {
+            if (!isDrawing) return;
+            const pos = getMousePos(sigCanvas, e);
+            sigCtx.lineTo(pos.x, pos.y);
+            sigCtx.stroke();
+            signatureDataUrl = sigCanvas.toDataURL();
+            updatePreview();
+        }
+
+        function stopDraw() { isDrawing = false; }
+
+        function clearSignature() {
+            sigCtx.clearRect(0, 0, sigCanvas.width, sigCanvas.height);
+            signatureDataUrl = '';
+            updatePreview();
+        }
+
+        function addItemRow() {
+            itemRows.push({ name: '', qty: 1, price: 0 });
+            renderItemsUI();
+            updatePreview();
+        }
+
+        function removeItemRow(index) {
+            itemRows.splice(index, 1);
+            renderItemsUI();
+            updatePreview();
+        }
+
+        function renderItemsUI() {
+            const container = document.getElementById('items-container');
+            container.innerHTML = '';
+            if (itemRows.length === 0) {
+                container.innerHTML = `<p class="text-xs text-slate-500 italic text-center py-2">No items yet. Click "Add Item" to begin.</p>`;
+                return;
+            }
+            itemRows.forEach((item, idx) => {
+                const div = document.createElement('div');
+                div.className = "flex gap-2 items-center bg-slate-900 p-2 rounded-lg border border-slate-700/60";
+                div.innerHTML = `
+                    <div class="flex-1">
+                        <input type="text" placeholder="Item / Service Description" value="${item.name}" oninput="itemRows[${idx}].name = this.value; updatePreview()" class="w-full bg-slate-800 border border-slate-700 rounded px-2 py-1 text-xs text-slate-200 focus:outline-none focus:border-blue-500">
+                    </div>
+                    <div class="w-14">
+                        <input type="number" placeholder="Qty" value="${item.qty}" min="1" step="any" oninput="itemRows[${idx}].qty = parseFloat(this.value) || 0; updatePreview()" class="w-full bg-slate-800 border border-slate-700 rounded px-1.5 py-1 text-xs text-slate-200 text-center focus:outline-none focus:border-blue-500">
+                    </div>
+                    <div class="w-24">
+                        <input type="number" placeholder="Price" value="${item.price}" min="0" step="any" oninput="itemRows[${idx}].price = parseFloat(this.value) || 0; updatePreview()" class="w-full bg-slate-800 border border-slate-700 rounded px-2 py-1 text-xs text-slate-200 text-right focus:outline-none focus:border-blue-500">
+                    </div>
+                    <button type="button" onclick="removeItemRow(${idx})" class="text-rose-400 hover:text-rose-300 px-1 py-1 text-xs"><i class="fa-solid fa-trash-can"></i></button>
+                `;
+                container.appendChild(div);
+            });
+        }
+
+        function formatMoney(num) {
+            const code = document.getElementById('currency-select').value || 'USD';
+            const cfg = currencyConfigs[code] || currencyConfigs.USD;
+            return new Intl.NumberFormat(cfg.locale, {
+                style: 'currency',
+                currency: cfg.currency,
+                minimumFractionDigits: cfg.decimals,
+                maximumFractionDigits: cfg.decimals
+            }).format(num);
+        }
+
+        function numberToWords(num) {
+            if (num === 0) return 'Zero';
+            const ones = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
+            const tens = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
+            const scales = ['', 'Thousand', 'Million', 'Billion'];
+
+            function convertChunk(n) {
+                let str = '';
+                if (n >= 100) {
+                    str += ones[Math.floor(n / 100)] + ' Hundred ';
+                    n %= 100;
+                }
+                if (n >= 20) {
+                    str += tens[Math.floor(n / 10)] + (n % 10 !== 0 ? '-' + ones[n % 10] : '') + ' ';
+                } else if (n > 0) {
+                    str += ones[n] + ' ';
+                }
+                return str.trim();
+            }
+
+            let word = '';
+            let scaleIdx = 0;
+            while (num > 0) {
+                const chunk = num % 1000;
+                if (chunk > 0) {
+                    word = convertChunk(chunk) + (scales[scaleIdx] ? ' ' + scales[scaleIdx] : '') + ' ' + word;
+                }
+                num = Math.floor(num / 1000);
+                scaleIdx++;
+            }
+            return word.trim();
+        }
+
+        function amountInWords(amount) {
+            const code = document.getElementById('currency-select').value || 'USD';
+            const cfg = currencyConfigs[code] || currencyConfigs.USD;
+            const absAmount = Math.abs(amount);
+            const whole = Math.floor(absAmount);
+            const fraction = Math.round((absAmount - whole) * 100);
+
+            let result = `${numberToWords(whole)} ${cfg.name}`;
+            if (cfg.decimals > 0 && fraction > 0 && cfg.cents) {
+                result += ` and ${numberToWords(fraction)} ${cfg.cents}`;
+            }
+            return `${result} Only`;
+        }
+
+        function calculateTotals() {
+            let subtotal = itemRows.reduce((acc, row) => acc + ((row.qty || 0) * (row.price || 0)), 0);
+            let discount = parseFloat(document.getElementById('discount-amount').value) || 0;
+            let taxPercent = parseFloat(document.getElementById('tax-percent').value) || 0;
+            let afterDiscount = Math.max(0, subtotal - discount);
+            let taxAmount = afterDiscount * (taxPercent / 100);
+            let grandTotal = afterDiscount + taxAmount;
+            return { subtotal, discount, taxAmount, grandTotal };
+        }
+
+        function buildDocumentHTML() {
+            const shopName = document.getElementById('shop-name').value || 'Your Business Name';
+            const shopAddress = document.getElementById('shop-address').value || 'Business Address';
+            const shopPhone = document.getElementById('shop-phone').value || '+1 (555) 000-0000';
+            const docNumber = document.getElementById('doc-number').value || 'INV-001';
+            const docDate = document.getElementById('doc-date').value || new Date().toISOString().split('T')[0];
+            const dueDate = document.getElementById('doc-due-date').value || '';
+            const custName = document.getElementById('customer-name').value || 'Valued Customer';
+            const custPhone = document.getElementById('customer-phone').value || '';
+            const custAddress = document.getElementById('customer-address').value || '';
+            const docNotes = document.getElementById('doc-notes').value || '';
+            const docStatus = document.getElementById('doc-status').value || 'PAID';
+            const signerName = document.getElementById('signer-name').value || 'Authorized Signatory';
+            
+            const paperSize = document.getElementById('paper-size').value;
+            const themeColor = document.getElementById('theme-color').value;
+
+            let primaryHex = '#1d4ed8';
+            let badgeStyle = 'background-color: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe;';
+            if (themeColor === 'emerald') {
+                primaryHex = '#047857';
+                badgeStyle = 'background-color: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0;';
+            } else if (themeColor === 'dark') {
+                primaryHex = '#0f172a';
+                badgeStyle = 'background-color: #f1f5f9; color: #1e293b; border: 1px solid #cbd5e1;';
+            }
+
+            const totals = calculateTotals();
+
+            let docTitleBadge = "SALES RECEIPT";
+            if (currentDocType === 'invoice') docTitleBadge = "TAX INVOICE";
+            if (currentDocType === 'voucher') docTitleBadge = "OFFICIAL RECEIPT";
+
+            if (paperSize === 'thermal') {
+                return `
+                    <div style="width: 80mm; padding: 6mm; box-sizing: border-box; font-size: 11px; line-height: 1.4;" class="bg-white text-slate-900 font-sans">
+                        <div class="text-center pb-2 border-b border-dashed border-slate-300 space-y-0.5">
+                            ${shopLogoDataUrl ? `<img src="${shopLogoDataUrl}" class="h-8 mx-auto object-contain mb-1">` : ''}
+                            <h2 class="font-bold text-xs uppercase tracking-wide" style="color: ${primaryHex};">${shopName}</h2>
+                            <p class="text-[9px] text-slate-600">${shopAddress}</p>
+                            <p class="text-[9px] text-slate-600">Tel: ${shopPhone}</p>
+                        </div>
+                        <div class="py-1.5 border-b border-dashed border-slate-300 text-[9px] space-y-0.5">
+                            <div class="flex justify-between"><span>No:</span><span class="font-semibold">${docNumber}</span></div>
+                            <div class="flex justify-between"><span>Date:</span><span>${docDate}</span></div>
+                            <div class="flex justify-between"><span>Client:</span><span class="font-semibold">${custName}</span></div>
+                        </div>
+                        <div class="py-1.5 border-b border-dashed border-slate-300">
+                            <table class="w-full text-[9px]">
+                                <thead>
+                                    <tr class="border-b border-slate-300 text-left">
+                                        <th class="py-0.5">Item</th>
+                                        <th class="py-0.5 text-center">Qty</th>
+                                        <th class="py-0.5 text-right">Amount</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    ${itemRows.map(i => `
+                                        <tr>
+                                            <td class="py-0.5 pr-1">${i.name}</td>
+                                            <td class="py-0.5 text-center">${i.qty}</td>
+                                            <td class="py-0.5 text-right">${formatMoney(i.qty * i.price)}</td>
+                                        </tr>
+                                    `).join('')}
+                                </tbody>
+                            </table>
+                        </div>
+                        <div class="py-1.5 border-b border-dashed border-slate-300 text-[9px] space-y-0.5">
+                            <div class="flex justify-between"><span>Subtotal:</span><span>${formatMoney(totals.subtotal)}</span></div>
+                            ${totals.discount > 0 ? `<div class="flex justify-between text-rose-600"><span>Discount:</span><span>-${formatMoney(totals.discount)}</span></div>` : ''}
+                            ${totals.taxAmount > 0 ? `<div class="flex justify-between"><span>Tax/VAT:</span><span>+${formatMoney(totals.taxAmount)}</span></div>` : ''}
+                            <div class="flex justify-between font-bold text-[10px] pt-1 border-t border-slate-200"><span>Total:</span><span>${formatMoney(totals.grandTotal)}</span></div>
+                        </div>
+                        <div class="pt-2 text-center text-[9px] space-y-1.5">
+                            ${docStatus !== 'NONE' ? `<div style="display: inline-block; padding: 3px 8px; line-height: 1.2; border: 1px solid ${docStatus === 'PAID' ? '#059669' : '#e11d48'}; color: ${docStatus === 'PAID' ? '#047857' : '#be123c'}; font-weight: 700; border-radius: 4px; text-transform: uppercase;">${docStatus}</div>` : ''}
+                            <p class="text-slate-500">${docNotes}</p>
+                            <p class="pt-2 font-semibold">${signerName}</p>
+                        </div>
+                    </div>
+                `;
+            }
+
+            const statusStampStyle = docStatus === 'PAID'
+                ? 'background-color: #ecfdf5; color: #047857; border: 1px solid #6ee7b7;'
+                : 'background-color: #fff1f2; color: #be123c; border: 1px solid #fda4af;';
+
+            return `
+                <div style="width: 210mm; min-height: auto; padding: 14mm 16mm; box-sizing: border-box; line-height: 1.45;" class="bg-white text-slate-900 font-sans">
+                    <!-- Header Bar -->
+                    <div class="flex justify-between items-start pb-4 border-b border-slate-200">
+                        <div class="flex items-center gap-3.5">
+                            ${shopLogoDataUrl ? `<img src="${shopLogoDataUrl}" class="h-12 w-12 object-contain rounded border border-slate-200 p-0.5">` : ''}
+                            <div>
+                                <h1 class="text-lg font-bold uppercase tracking-wide" style="color: ${primaryHex}; line-height: 1.25;">${shopName}</h1>
+                                <p class="text-[11px] text-slate-600 max-w-xs mt-1 whitespace-pre-line">${shopAddress}</p>
+                                <p class="text-[11px] text-slate-600 mt-0.5"><i class="fa-solid fa-phone mr-1"></i> ${shopPhone}</p>
+                            </div>
+                        </div>
+                        <div class="text-right">
+                            <div style="${badgeStyle} display: inline-block; padding: 5px 12px; border-radius: 6px; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; line-height: 1.2; margin-bottom: 6px;">
+                                ${docTitleBadge}
+                            </div>
+                            <table class="text-[11px] text-slate-600 ml-auto">
+                                <tr><td class="pr-2 font-medium text-slate-500">Document No:</td><td class="font-bold text-slate-900">${docNumber}</td></tr>
+                                <tr><td class="pr-2 font-medium text-slate-500">Issue Date:</td><td>${docDate}</td></tr>
+                                ${currentDocType === 'invoice' && dueDate ? `<tr><td class="pr-2 font-medium text-slate-500">Due Date:</td><td class="text-rose-600 font-medium">${dueDate}</td></tr>` : ''}
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- Customer Info Box -->
+                    <div class="my-4 p-3.5 rounded-lg bg-slate-50 border border-slate-200 flex justify-between items-center text-[11px]">
+                        <div>
+                            <span class="text-[9px] font-bold uppercase tracking-wider text-slate-400 block mb-0.5">${currentDocType === 'voucher' ? 'Received With Thanks From:' : 'Bill To:'}</span>
+                            <p class="font-bold text-xs text-slate-900">${custName}</p>
+                            ${custPhone ? `<p class="text-slate-600 mt-0.5"><i class="fa-solid fa-phone text-[9px] mr-1"></i> ${custPhone}</p>` : ''}
+                            ${custAddress ? `<p class="text-slate-600 mt-0.5"><i class="fa-solid fa-location-dot text-[9px] mr-1"></i> ${custAddress}</p>` : ''}
+                        </div>
+                        ${docStatus !== 'NONE' ? `
+                            <div class="text-right">
+                                <span class="text-[9px] font-bold uppercase tracking-wider text-slate-400 block mb-1">Payment Status</span>
+                                <div style="${statusStampStyle} display: inline-block; padding: 4px 10px; border-radius: 5px; font-size: 11px; font-weight: 800; line-height: 1.2; text-transform: uppercase;">
+                                    ${docStatus}
+                                </div>
+                            </div>
+                        ` : ''}
+                    </div>
+
+                    <!-- Official Receipt Amount in Words Box -->
+                    ${currentDocType === 'voucher' ? `
+                        <div class="my-4 p-3.5 rounded-lg border border-dashed border-slate-300 bg-amber-50/60">
+                            <span class="text-[9px] font-bold uppercase tracking-wider text-amber-800 block mb-0.5">The Sum Of (Amount in Words):</span>
+                            <p class="text-xs font-bold italic text-slate-800"># ${amountInWords(totals.grandTotal)} #</p>
+                        </div>
+                    ` : ''}
+
+                    <!-- Item Table -->
+                    <div class="my-4">
+                        <table class="w-full text-[11px] text-slate-800 border-collapse">
+                            <thead>
+                                <tr class="text-white" style="background-color: ${primaryHex};">
+                                    <th class="py-2 px-2.5 text-center font-semibold w-10" style="border-top-left-radius: 6px; border-bottom-left-radius: 6px;">#</th>
+                                    <th class="py-2 px-2.5 text-left font-semibold">Item / Service Description</th>
+                                    <th class="py-2 px-2.5 text-center font-semibold w-14">Qty</th>
+                                    <th class="py-2 px-2.5 text-right font-semibold w-28">Unit Price</th>
+                                    <th class="py-2 px-2.5 text-right font-semibold w-32" style="border-top-right-radius: 6px; border-bottom-right-radius: 6px;">Amount</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-200/80">
+                                ${itemRows.map((item, i) => `
+                                    <tr>
+                                        <td class="py-2.5 px-2.5 text-center text-slate-500 font-medium">${i + 1}</td>
+                                        <td class="py-2.5 px-2.5 font-medium text-slate-900">${item.name || '-'}</td>
+                                        <td class="py-2.5 px-2.5 text-center text-slate-700">${item.qty}</td>
+                                        <td class="py-2.5 px-2.5 text-right text-slate-700">${formatMoney(item.price)}</td>
+                                        <td class="py-2.5 px-2.5 text-right font-semibold text-slate-900">${formatMoney(item.qty * item.price)}</td>
+                                    </tr>
+                                `).join('')}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <!-- Totals & Notes Section -->
+                    <div class="flex justify-between items-start pt-4 border-t border-slate-200 gap-6">
+                        <div class="w-1/2">
+                            <span class="text-[9px] font-bold uppercase tracking-wider text-slate-400 block mb-1">Payment Instructions & Notes:</span>
+                            <div class="text-[11px] text-slate-600 bg-slate-50 p-3 rounded-lg border border-slate-200/70 leading-relaxed whitespace-pre-line">${docNotes}</div>
+                        </div>
+                        <div class="w-5/12 space-y-1.5 text-[11px]">
+                            <div class="flex justify-between py-1 text-slate-600"><span>Subtotal:</span><span class="font-medium text-slate-900">${formatMoney(totals.subtotal)}</span></div>
+                            ${totals.discount > 0 ? `<div class="flex justify-between py-1 text-rose-600"><span>Discount:</span><span>-${formatMoney(totals.discount)}</span></div>` : ''}
+                            ${totals.taxAmount > 0 ? `<div class="flex justify-between py-1 text-slate-600"><span>Tax / VAT (${document.getElementById('tax-percent').value}%):</span><span>+${formatMoney(totals.taxAmount)}</span></div>` : ''}
+                            <div class="flex justify-between items-center py-2.5 px-3 rounded-lg font-bold text-xs text-white" style="background-color: ${primaryHex}; line-height: 1.2;">
+                                <span>Total Due:</span><span>${formatMoney(totals.grandTotal)}</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Footer & Signature -->
+                    <div class="pt-6 mt-6 border-t border-slate-200/70 flex justify-between items-end text-[11px]">
+                        <div class="text-[9px] text-slate-400 space-y-0.5">
+                            <p>Thank you for your business.</p>
+                            <p>Generated on: ${new Date().toLocaleDateString('en-US', { dateStyle: 'full' })}</p>
+                        </div>
+                        <div class="text-center w-48">
+                            <p class="text-slate-600 mb-1">Authorized Signature,</p>
+                            <div class="h-14 flex items-center justify-center my-0.5">
+                                ${signatureDataUrl ? `<img src="${signatureDataUrl}" class="max-h-14 object-contain">` : ''}
+                            </div>
+                            <p class="font-bold text-slate-900 border-t border-slate-300 pt-1">${signerName}</p>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function updatePreview() {
+            const htmlContent = buildDocumentHTML();
+            document.getElementById('document-paper').innerHTML = htmlContent;
+            document.getElementById('modal-paper-preview').innerHTML = htmlContent;
+            document.getElementById('direct-print-sheet').innerHTML = htmlContent;
+        }
+
+        function openPrintModal() {
+            updatePreview();
+            document.getElementById('print-preview-modal').classList.remove('hidden');
+        }
+
+        function closePrintModal() {
+            document.getElementById('print-preview-modal').classList.add('hidden');
+        }
+
+        function triggerSystemPrint() {
+            closePrintModal();
+            setTimeout(() => {
+                window.focus();
+                window.print();
+            }, 300);
+        }
+
+        function openPrintNewTab() {
+            const htmlContent = buildDocumentHTML();
+            const standaloneHTML = `
+                <!DOCTYPE html>
+                <html lang="en">
+                <head>
+                    <meta charset="UTF-8">
+                    <title>Print Document</title>
+                    <script src="https://cdn.tailwindcss.com"><\/script>
+                    <style>
+                        body { background: white; margin: 0; padding: 0; display: flex; justify-content: center; }
+                        @page { size: A4 portrait; margin: 10mm; }
+                    </style>
+                </head>
+                <body>
+                    ${htmlContent}
+                    <script>
+                        window.onload = function() { setTimeout(() => { window.print(); }, 500); }
+                    <\/script>
+                </body>
+                </html>
+            `;
+            const blob = new Blob([standaloneHTML], { type: 'text/html' });
+            window.open(URL.createObjectURL(blob), '_blank');
+        }
+
+        function downloadPDF() {
+            const { jsPDF } = window.jspdf;
+            const paperSize = document.getElementById('paper-size').value;
+            const docNumber = document.getElementById('doc-number').value || 'Document';
+            const paperElement = document.getElementById('document-paper');
+            
+            html2canvas(paperElement, { scale: 2, useCORS: true, backgroundColor: '#ffffff' }).then(canvas => {
+                const imgData = canvas.toDataURL('image/png');
+                if (paperSize === 'thermal') {
+                    const pdfHeight = (canvas.height * 80) / canvas.width;
+                    const doc = new jsPDF('portrait', 'mm', [80, pdfHeight]);
+                    doc.addImage(imgData, 'PNG', 0, 0, 80, pdfHeight);
+                    doc.save(`SwiftReceipt_${docNumber.replace(/[/\?%*:|"<>]/g, '-')}.pdf`);
+                } else {
+                    const doc = new jsPDF('portrait', 'mm', 'a4');
+                    const pageWidth = 210;
+                    const pageHeight = 297;
+                    let imgWidth = pageWidth;
+                    let imgHeight = (canvas.height * imgWidth) / canvas.width;
+                    
+                    if (imgHeight > pageHeight) {
+                        const ratio = pageHeight / imgHeight;
+                        imgHeight = pageHeight;
+                        imgWidth = pageWidth * ratio;
+                    }
+                    const xOffset = (pageWidth - imgWidth) / 2;
+                    doc.addImage(imgData, 'PNG', xOffset, 0, imgWidth, imgHeight);
+                    doc.save(`SwiftReceipt_${docNumber.replace(/[/\?%*:|"<>]/g, '-')}.pdf`);
+                }
+            });
+        }
+
+        function downloadPNG() {
+            const paperElement = document.getElementById('document-paper');
+            const docNumber = document.getElementById('doc-number').value || 'Document';
+            html2canvas(paperElement, { scale: 2, useCORS: true, backgroundColor: '#ffffff' }).then(canvas => {
+                const link = document.createElement('a');
+                link.download = `SwiftReceipt_${docNumber.replace(/[/\?%*:|"<>]/g, '-')}.png`;
+                link.href = canvas.toDataURL('image/png');
+                link.click();
+            });
+        }
+
+        function sendWhatsApp() {
+            const custPhone = document.getElementById('customer-phone').value;
+            const shopName = document.getElementById('shop-name').value || 'Our Business';
+            const docNumber = document.getElementById('doc-number').value || '-';
+            const totals = calculateTotals();
+            let itemsSummary = itemRows.map(i => `- ${i.name} (${i.qty}x @ ${formatMoney(i.price)})`).join('\n');
+            const message = `Hello! Here are your transaction details from *${shopName}*:\n\nDocument No: ${docNumber}\n\n*Itemized Summary:*\n${itemsSummary}\n\n*Total Amount: ${formatMoney(totals.grandTotal)}*\n\nThank you for your business!`;
+            window.open(`https://wa.me/${custPhone ? custPhone.replace(/[^0-9]/g, '') : ''}?text=${encodeURIComponent(message)}`, '_blank');
+        }
+
+        function saveToHistory() {
+            const historyItem = {
+                date: new Date().toISOString(),
+                docType: currentDocType,
+                docNumber: document.getElementById('doc-number').value,
+                customer: document.getElementById('customer-name').value,
+                currency: document.getElementById('currency-select').value,
+                total: calculateTotals().grandTotal
+            };
+            let history = JSON.parse(localStorage.getItem('swiftreceipt_history') || '[]');
+            history.unshift(historyItem);
+            localStorage.setItem('swiftreceipt_history', JSON.stringify(history.slice(0, 20)));
+            alert("Transaction record saved locally!");
+        }
+    </script>
+</body>
+</html>
